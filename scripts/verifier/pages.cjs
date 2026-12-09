@@ -27,7 +27,16 @@ const PAGES = ["accueil", "stock", "preparation", "salons", "questions", "reglag
   const salons = await (await p.request.get(`${base}/api/salons`)).json();
   const passe = (salons.salons ?? salons).find?.((s) => s.nom === "Salon passé test");
   if (!passe) erreurs.push("[bilan] salon passé de test introuvable dans /api/salons");
-  else { await p.goto(`${base}/#bilan/${passe.id}`); await attendre(); await flash(); }
+  else {
+    await p.goto(`${base}/#bilan/${passe.id}`); await attendre(); await flash();
+    // Journée sans vente en espèces : tout à zéro, on valide (confirmation acceptée) → le salon n'est plus « espèces à saisir ».
+    page = "bilan (espèces à zéro)";
+    p.once("dialog", (d) => d.accept());
+    await p.locator("button", { hasText: "Enregistrer les espèces" }).click(); await attendre(); await flash();
+    if (!(await p.getByText("Déjà enregistré : aucune vente en espèces.").count())) erreurs.push("[bilan] valider des espèces à zéro n'enregistre rien");
+    const resume = (await (await p.request.get(`${base}/api/salons-passes`)).json()).find((s) => s.salon_id === passe.id);
+    if (!resume?.especes_saisies) erreurs.push("[bilan] après espèces à zéro, le salon reste « espèces à saisir »");
+  }
 
   // Préparation : quelques saisies (nombre à produire, vérification, checklist).
   page = "preparation (saisies)";

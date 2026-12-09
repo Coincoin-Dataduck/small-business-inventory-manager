@@ -1881,6 +1881,7 @@ function dessinerBilan() {
     oninput: (ev) => { e.filtre = ev.target.value; dessinerBilan(); const el = document.getElementById("esp-filtre"); el.focus(); el.setSelectionRange(el.value.length, el.value.length); } });
   const especes = h("section", { class: "carte" }, h("h2", {}, "Ventes en espèces (cahier)"),
     h("p", { class: "note", style: "margin:0;padding:0 14px" }, "Recopiez le cahier : combien de chaque chose vendue en espèces. Les noms de caisse qui désignent la même chose sont regroupés."),
+    d.especes_montant === 0 && !d.caisse.some((c) => c.especes) ? h("p", { class: "note", style: "margin:0;padding:0 14px" }, h("strong", {}, "Déjà enregistré : aucune vente en espèces.")) : null,
     h("div", { class: "formulaire" },
       h("label", { for: "esp-filtre" }, "Chercher", recherche),
       h("label", { class: "ligne-editeur note" }, h("input", { type: "checkbox", checked: e.saisis, onchange: (ev) => { e.saisis = ev.target.checked; dessinerBilan(); } }), "seulement ce qui est saisi")),
@@ -1895,8 +1896,11 @@ function dessinerBilan() {
       h("button", { class: "btn", onclick: () => tenter(async () => {
         const lignes = Object.entries(e.q).filter(([, v]) => v !== "" && Number(v) > 0).map(([cle, v]) => ({ cle, quantite: Number(v) }));
         if (lignes.some((l) => !Number.isInteger(l.quantite))) throw new Error("Les quantités doivent être des nombres entiers.");
-        const r = await api(`/salons/${d.salon.id}/especes`, { method: "PUT", body: { montant: d.especes_montant, lignes } });
-        flash(`Espèces enregistrées (${lignes.length} ligne(s), ${r.appliquees} retrait(s) de stock).`);
+        // Tout à zéro : journée sans vente en espèces. Montant 0 = « saisi, rien vendu » (sinon le salon resterait « espèces à saisir »).
+        if (!lignes.length && !confirm(`Aucune vente en espèces pour « ${d.salon.nom} » ?`)) return;
+        const montant = lignes.length ? (d.especes_montant || null) : 0;
+        const r = await api(`/salons/${d.salon.id}/especes`, { method: "PUT", body: { montant, lignes } });
+        flash(lignes.length ? `Espèces enregistrées (${lignes.length} ligne(s), ${r.appliquees} retrait(s) de stock).` : "Noté : aucune vente en espèces pour ce salon.");
         await pageBilan(d.salon.id);
       }) }, "Enregistrer les espèces")));
 
